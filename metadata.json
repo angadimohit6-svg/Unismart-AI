@@ -1,0 +1,5 @@
+{
+  "name": "UniSmart AI Assistant",
+  "description": "A comprehensive smart university assistant for attendance tracking, complaints, event notifications, and project reviews.",
+  "requestFramePermissions": ["geolocation"]
+}

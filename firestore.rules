@@ -1,0 +1,78 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasRole(role) {
+      return isAuthenticated() && getUserData().role == role;
+    }
+
+    function isAdmin() {
+      return hasRole('admin') || (request.auth.token.email == "angadimohith87@gmail.com" && request.auth.token.email_verified == true);
+    }
+
+    function isDepartment() {
+      return hasRole('admin') || hasRole('medical') || hasRole('transport') || hasRole('hostel') || hasRole('mess');
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role']) &&
+             data.uid is string &&
+             data.email is string &&
+             data.role in ['student', 'admin', 'medical', 'transport', 'hostel', 'mess'];
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['title', 'content', 'department', 'authorUid', 'createdAt']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
+             data.content is string && data.content.size() > 0 && data.content.size() < 5000 &&
+             data.department is string &&
+             data.authorUid == request.auth.uid;
+    }
+
+    function isValidMedicalAlert(data) {
+      return data.keys().hasAll(['studentUid', 'studentName', 'status', 'createdAt']) &&
+             data.studentUid == request.auth.uid &&
+             data.studentName is string &&
+             data.status in ['active', 'resolved'];
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && (request.resource.data.role == 'student' || isAdmin());
+      allow update: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && (request.resource.data.role == resource.data.role || isAdmin());
+    }
+
+    match /announcements/{announcementId} {
+      allow read: if isAuthenticated();
+      allow create: if isDepartment() && isValidAnnouncement(request.resource.data);
+      allow update: if isDepartment() && isValidAnnouncement(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /medicalAlerts/{alertId} {
+      allow read: if isAuthenticated() && (request.auth.uid == resource.data.studentUid || hasRole('medical') || isAdmin());
+      allow create: if isAuthenticated() && isValidMedicalAlert(request.resource.data);
+      allow update: if isAuthenticated() && (hasRole('medical') || isAdmin());
+    }
+  }
+}
